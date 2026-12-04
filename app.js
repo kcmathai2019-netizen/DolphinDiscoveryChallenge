@@ -3,16 +3,60 @@ const ADMIN_PASSWORD = 'Eve';
 let adminUnlocked = false;
 let pendingAction = null;
 
-function storageKey(code) { return 'ddc_game_' + (code || 'DOLPHIN').toUpperCase(); }
+const DB_NAME = 'dolphin_challenge';
+const STORE = 'games';
+const LS_PREFIX = 'ddc_game_';
+let db = null;
+const memCache = {};
+
+function openDB() {
+  return new Promise(resolve => {
+    try {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = e => {
+        const d = e.target.result;
+        if (!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE);
+      };
+      req.onsuccess = e => { db = e.target.result; resolve(true); };
+      req.onerror = () => resolve(false);
+    } catch (e) { resolve(false); }
+  });
+}
+function dbGetAll() {
+  return new Promise(resolve => {
+    if (!db) return resolve([]);
+    try {
+      const req = db.transaction(STORE, 'readonly').objectStore(STORE).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => resolve([]);
+    } catch (e) { resolve([]); }
+  });
+}
+function dbPut(code, data) {
+  if (!db) return;
+  try { db.transaction(STORE, 'readwrite').objectStore(STORE).put(data, code); } catch (e) { }
+}
+function lsLoad(code) {
+  try { const raw = localStorage.getItem(LS_PREFIX + code); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+}
+function lsSave(code, data) {
+  try { localStorage.setItem(LS_PREFIX + code, JSON.stringify(data)); } catch (e) { }
+}
 function loadState(code) {
   gameCode = (code || gameCode || 'DOLPHIN').toUpperCase();
-  try {
-    const raw = localStorage.getItem(storageKey(gameCode));
-    if (raw) return JSON.parse(raw);
-  } catch (e) { }
-  return { teams: [], activeTeam: null, config: defaultConfig(), gameStarted: false, winner: null, gameCode };
+  if (memCache[gameCode]) return memCache[gameCode];
+  let data = db ? null : lsLoad(gameCode);
+  if (data && data.gameCode) { memCache[gameCode] = data; return data; }
+  const fresh = { teams: [], activeTeam: null, config: defaultConfig(), gameStarted: false, winner: null, gameCode };
+  memCache[gameCode] = fresh;
+  return fresh;
 }
-function saveState() { if (state) { state.gameCode = gameCode; localStorage.setItem(storageKey(gameCode), JSON.stringify(state)); } }
+function saveState() {
+  if (!state) return;
+  state.gameCode = gameCode;
+  memCache[gameCode] = state;
+  if (db) dbPut(gameCode, state); else lsSave(gameCode, state);
+}
 const defaultConfig = () => ({
   questions: [
     { id: 'q1', text: 'What do dolphins use to communicate with each other?', options: ['Whistles and clicks', 'Songs only', 'Hand signals', 'Drums'], correct: 0, clue: '🐳', clueText: 'Look near the school library', code: 'LIB123' },
@@ -29,7 +73,7 @@ const defaultConfig = () => ({
   finalDestination: 'the library',
 });
 
-let state = loadState('DOLPHIN');
+let state;
 
 function showScreen(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
@@ -399,8 +443,20 @@ document.querySelectorAll('.backHome').forEach(b => b.addEventListener('click', 
   saveState();
   showScreen('home');
 }));
-if (state.activeTeam && state.gameStarted) {
-  const t = activeTeamObj();
-  if (t && t.completed) showFinal(); else if (t) renderQuestion(); else showScreen('home');
-} else showScreen('home');
-setAdmin(false);
+
+(async function init() {
+  await openDB();
+  const all = await dbGetAll();
+  if (all.length === 0) {
+    const legacy = lsLoad('DOLPHIN');
+    if (legacy && legacy.gameCode) { memCache[legacy.gameCode] = legacy; dbPut(legacy.gameCode, legacy); }
+  } else {
+    all.forEach(s => { if (s && s.gameCode) memCache[s.gameCode] = s; });
+  }
+  state = loadState('DOLPHIN');
+  if (state.activeTeam && state.gameStarted) {
+    const t = activeTeamObj();
+    if (t && t.completed) showFinal(); else if (t) renderQuestion(); else showScreen('home');
+  } else showScreen('home');
+  setAdmin(false);
+})();
