@@ -34,7 +34,7 @@ let state = loadState('DOLPHIN');
 function showScreen(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById(id).classList.add('active');
-  if (id === 'home') { if (!adminUnlocked) renderGuest(); else renderChips(); }
+  if (id === 'home') { if (!adminUnlocked) renderGuest(); else { renderChips(); renderAdminStatus(); } }
 }
 
 function activeTeamObj() { return state.teams.find(t => t.name === state.activeTeam); }
@@ -69,10 +69,25 @@ function setAdmin(on) {
   });
   const gp = document.getElementById('guestPanel');
   if (gp) gp.classList.toggle('hidden', on);
-  if (!on) renderGuest(); else renderChips();
+  const as = document.getElementById('adminStatus');
+  if (as) as.classList.toggle('hidden', !on);
+  if (!on) renderGuest(); else { renderChips(); renderAdminStatus(); }
 }
 
 function gameActive() { return !!(state.gameStarted && state.teams.length); }
+
+function statusHtml() {
+  if (state.teams.length === 0) return '<strong>No game active</strong>';
+  const started = state.gameStarted
+    ? '✅ <strong>Game Active</strong>'
+    : '✅ <strong>Game Active</strong> &nbsp;|&nbsp; ⏳ <strong>Not started yet</strong>';
+  return `${started} &nbsp;|&nbsp; Code: <strong>${escapeHtml(gameCode)}</strong>`;
+}
+
+function renderAdminStatus() {
+  const el = document.getElementById('adminStatus');
+  if (el) el.innerHTML = statusHtml();
+}
 
 function renderGuest() {
   const status = document.getElementById('guestStatus');
@@ -84,11 +99,7 @@ function renderGuest() {
     return;
   }
   const joined = state.activeTeam ? ` &nbsp;|&nbsp; Joined: <strong>${escapeHtml(state.activeTeam)}</strong>` : '';
-  if (!state.gameStarted) {
-    status.innerHTML = `⏳ <strong>Game not yet started</strong> &nbsp;|&nbsp; Code: <strong>${escapeHtml(gameCode)}</strong>${joined}`;
-  } else {
-    status.innerHTML = `✅ <strong>Game Active</strong> &nbsp;|&nbsp; Code: <strong>${escapeHtml(gameCode)}</strong>${joined}`;
-  }
+  status.innerHTML = `${statusHtml()}${joined}`;
   teamsEl.innerHTML = state.teams.map(t => {
     const sel = t.name === state.activeTeam ? ' selected' : '';
     return `<button class="guest-team-btn${sel}" data-team="${escapeHtml(t.name)}">${escapeHtml(t.name)}</button>`;
@@ -143,6 +154,7 @@ function renderChips() {
     saveState();
     renderChips();
   }));
+  renderAdminStatus();
 }
 
 document.getElementById('startBtn').addEventListener('click', () => {
@@ -387,7 +399,7 @@ document.querySelectorAll('.backHome').forEach(b => b.addEventListener('click', 
   saveState();
   showScreen('home');
 }));
-if (state.activeTeam) {
+if (state.activeTeam && state.gameStarted) {
   const t = activeTeamObj();
   if (t && t.completed) showFinal(); else if (t) renderQuestion(); else showScreen('home');
 } else showScreen('home');
