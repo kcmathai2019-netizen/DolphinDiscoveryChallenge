@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dolphin Discovery Challenge</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <section id="home" class="screen active">
+    <div class="hero">
+      <div class="dolphin-wrap" id="dolphinHero">🐬</div>
+      <h1>DOLPHIN DISCOVERY CHALLENGE</h1>
+      <p class="subtitle">Solve the clues. Crack the codes. Find the dolphin!</p>
+      <div class="instructions">
+        <h3>How to Play</h3>
+        <ol>
+          <li>Enter your team name and press Start Game.</li>
+          <li>Answer the dolphin question. Get it right to unlock a clue.</li>
+          <li>Find the location in the clue image around the school.</li>
+          <li>Discover the secret code hidden there.</li>
+          <li>Enter the code to unlock the next question.</li>
+          <li>Complete all questions, then find the hidden dolphin!</li>
+        </ol>
+      </div>
+      <div class="team-entry">
+        <input id="gameCodeInput" type="text" placeholder="Game code (e.g. DOLPHIN)" maxlength="12">
+        <input id="teamNameInput" type="text" placeholder="Enter a team name" maxlength="24">
+        <button id="addTeamBtn" class="btn secondary">Add Team</button>
+      </div>
+      <div id="teamChips" class="team-chips"></div>
+      <button id="startBtn" class="btn primary">Start Game</button>
+      <button id="quizMasterToggle" class="btn secondary small">Quiz Master Panel</button>
+      <button id="resetGameHome" class="btn danger small">Reset Game</button>
+    </div>
+  </section>
+
+  <section id="question" class="screen">
+    <div class="card">
+      <div class="progress" id="qProgress"></div>
+      <h2 id="qText"></h2>
+      <div class="options" id="qOptions"></div>
+      <button id="submitAnswerBtn" class="btn primary">Submit Answer</button>
+      <div id="qFeedback" class="feedback"></div>
+      <div id="timerBox" class="timer hidden">Try again in <span id="timerNum">20</span>s</div>
+      <button class="btn secondary small backHome">🏠 Home</button>
+    </div>
+  </section>
+
+  <section id="clue" class="screen">
+    <div class="card">
+      <h2 id="clueTitle">Correct! Great teamwork!</h2>
+      <div class="clue-img" id="clueImg"></div>
+      <p id="clueText"></p>
+      <p class="hint">Find this location, then discover the secret code hidden there.</p>
+      <input id="codeInput" type="text" placeholder="Enter secret code">
+      <button id="submitCodeBtn" class="btn primary">Submit Code</button>
+      <div id="codeFeedback" class="feedback"></div>
+      <button class="btn secondary small backHome">🏠 Home</button>
+    </div>
+  </section>
+
+  <section id="final" class="screen">
+    <div class="card final">
+      <h1>The Final Challenge!</h1>
+      <div class="dolphin-hidden">🐬❓</div>
+      <p>The hidden dolphin is hiding somewhere at the <strong id="finalDest"></strong>.</p>
+      <p>Search the area carefully. The first team to find the dolphin wins!</p>
+      <button id="foundDolphinBtn" class="btn primary">We Found the Dolphin!</button>
+      <button class="btn secondary small backHome">🏠 Home</button>
+    </div>
+  </section>
+
+  <section id="victory" class="screen">
+    <div class="card victory">
+      <div class="confetti" id="confetti"></div>
+      <h1>🏆 Victory! 🏆</h1>
+      <h2 id="winnerName"></h2>
+      <p>You are the ultimate Dolphin Detectives!</p>
+      <button id="homeBtn1" class="btn secondary">Home</button>
+    </div>
+  </section>
+
+  <section id="complete" class="screen">
+    <div class="card">
+      <h1>Well Done!</h1>
+      <p>Your team completed the Dolphin Discovery Challenge.</p>
+      <p>Keep searching for that hidden dolphin — you're amazing detectives!</p>
+      <button id="homeBtn2" class="btn secondary">Home</button>
+    </div>
+  </section>
+
+  <aside id="quizMasterPanel" class="teacher-panel hidden">
+    <div class="tp-header">
+      <h2>Quiz Master Setup Panel</h2>
+      <button id="closeTeacher" class="btn small">Close</button>
+    </div>
+    <div class="tp-body">
+      <h3>Game Code</h3>
+      <input id="tpGameCode" class="tp" placeholder="Game code">
+      <button id="applyCodeBtn" class="btn secondary small">Apply Code</button>
+      <h3>Teams</h3>
+      <div id="teamList"></div>
+      <button id="resetGameBtn" class="btn danger">Reset Game</button>
+      <h3>Questions</h3>
+      <div id="qList"></div>
+      <button id="addQBtn" class="btn secondary small">+ Add Question</button>
+      <h3>Routes</h3>
+      <div id="routeList"></div>
+      <button id="addRouteBtn" class="btn secondary small">+ Add Route</button>
+    </div>
+  </aside>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,323 @@
+let gameCode = 'DOLPHIN';
+
+function storageKey(code){ return 'ddc_game_' + (code||'DOLPHIN').toUpperCase(); }
+function loadState(code) {
+  gameCode = (code||gameCode||'DOLPHIN').toUpperCase();
+  try {
+    const raw = localStorage.getItem(storageKey(gameCode));
+    if (raw) return JSON.parse(raw);
+  } catch(e) {}
+  return { teams: [], activeTeam: null, config: defaultConfig(), gameStarted: false, winner: null, gameCode };
+}
+function saveState() { if (state) { state.gameCode = gameCode; localStorage.setItem(storageKey(gameCode), JSON.stringify(state)); } }
+const defaultConfig = () => ({
+  questions: [
+    { id:'q1', text:'What do dolphins use to communicate with each other?', options:['Whistles and clicks','Songs only','Hand signals','Drums'], correct:0, clue:'🐳', clueText:'Look near the school library', code:'LIB123' },
+    { id:'q2', text:'Which ocean creature is a dolphin most closely related to?', options:['Shark','Whale','Seal','Penguin'], correct:1, clue:'📚', clueText:'Check the classroom bookshelf', code:'BOOK42' },
+    { id:'q3', text:'How do dolphins hunt together?', options:['Alone','In pods using teamwork','With nets','By hiding'], correct:1, clue:'🎨', clueText:'Visit the art room', code:'ART99' },
+    { id:'q4', text:'What is a group of dolphins called?', options:['A herd','A pod','A pack','A school'], correct:1, clue:'🏃', clueText:'Head to the gym', code:'GYM7' },
+  ],
+  routes: [
+    { id:'A', name:'Route A', questionIds:['q1','q2','q3','q4'], final:'the library' },
+    { id:'B', name:'Route B', questionIds:['q2','q4','q1','q3'], final:'the library' },
+    { id:'C', name:'Route C', questionIds:['q3','q1','q4','q2'], final:'the library' },
+  ],
+  startLocation: 'classroom',
+  finalDestination: 'the library',
+});
+
+let state = loadState('DOLPHIN');
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch(e) {}
+  return { teams: [], activeTeam: null, config: defaultConfig(), gameStarted: false, winner: null };
+}
+function saveState() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function activeTeamObj() { return state.teams.find(t => t.name === state.activeTeam); }
+
+function assignRoute() {
+  const counts = state.config.routes.map(r => ({ r, n: state.teams.filter(t=>t.routeId===r.id).length }));
+  counts.sort((a,b)=>a.n-b.n);
+  return counts[0].r.id;
+}
+
+// Home
+let pendingTeams = [];
+
+const teamNameInput = document.getElementById('teamNameInput');
+document.getElementById('addTeamBtn').addEventListener('click', () => {
+  const code = document.getElementById('gameCodeInput').value.trim();
+  if (code) { state = loadState(code); saveState(); }
+  const name = teamNameInput.value.trim();
+  if (!name) { alert('Enter a team name'); return; }
+  if (pendingTeams.includes(name)) { alert('Team already added'); return; }
+  pendingTeams.push(name);
+  teamNameInput.value = '';
+  renderChips();
+});
+function renderChips() {
+  document.getElementById('teamChips').innerHTML = pendingTeams.map((n,i)=>`<span class="chip">${n} <button data-i="${i}" class="chip-x">x</button></span>`).join(' ');
+  document.querySelectorAll('.chip-x').forEach(b=>b.addEventListener('click', ()=>{ pendingTeams.splice(parseInt(b.dataset.i),1); renderChips(); }));
+}
+
+document.getElementById('startBtn').addEventListener('click', () => {
+  const code = document.getElementById('gameCodeInput').value.trim();
+  if (code) { state = loadState(code); }
+  if (pendingTeams.length === 0) {
+    const name = teamNameInput.value.trim();
+    if (name) pendingTeams.push(name);
+  }
+  if (pendingTeams.length === 0) { alert('Add at least one team'); return; }
+  pendingTeams.forEach(name => {
+    if (!state.teams.find(t=>t.name===name)) {
+      state.teams.push({ name, routeId: assignRoute(), index: 0, completed: false });
+    }
+  });
+  state.activeTeam = pendingTeams[0];
+  state.gameStarted = true;
+  pendingTeams = [];
+  renderChips();
+  saveState();
+  renderQuestion();
+});
+
+function renderQuestion() {
+  const t = activeTeamObj();
+  const route = state.config.routes.find(r=>r.id===t.routeId);
+  if (t.index >= route.questionIds.length) { showFinal(); return; }
+  const qid = route.questionIds[t.index];
+  const q = state.config.questions.find(x=>x.id===qid);
+  document.getElementById('qProgress').textContent = `Team: ${t.name} | Question ${t.index+1} of ${route.questionIds.length}`;
+  document.getElementById('qText').textContent = q.text;
+  const opts = document.getElementById('qOptions');
+  opts.innerHTML = '';
+  q.options.forEach((o,i) => {
+    const b = document.createElement('button');
+    b.className = 'option-btn';
+    b.textContent = o;
+    b.dataset.idx = i;
+    b.addEventListener('click', () => {
+      opts.querySelectorAll('.option-btn').forEach(x=>x.classList.remove('selected'));
+      b.classList.add('selected');
+    });
+    opts.appendChild(b);
+  });
+  document.getElementById('qFeedback').textContent = '';
+  document.getElementById('qFeedback').className = 'feedback';
+  document.getElementById('timerBox').classList.add('hidden');
+  const btn = document.getElementById('submitAnswerBtn');
+  btn.disabled = false;
+  btn.onclick = () => checkAnswer(q, t);
+  showScreen('question');
+}
+
+function checkAnswer(q, t) {
+  const sel = document.querySelector('#qOptions .option-btn.selected');
+  if (!sel) { alert('Select an answer'); return; }
+  const idx = parseInt(sel.dataset.idx);
+  const btn = document.getElementById('submitAnswerBtn');
+  if (idx === q.correct) {
+    document.getElementById('qFeedback').textContent = 'Correct! Great teamwork!';
+    document.getElementById('qFeedback').className = 'feedback ok';
+    setTimeout(() => showClue(q), 600);
+  } else {
+    document.getElementById('qFeedback').textContent = 'Not quite — try again after the timer.';
+    document.getElementById('qFeedback').className = 'feedback bad';
+    btn.disabled = true;
+    let n = 20;
+    const box = document.getElementById('timerBox');
+    box.classList.remove('hidden');
+    document.getElementById('timerNum').textContent = n;
+    const iv = setInterval(() => {
+      n--;
+      document.getElementById('timerNum').textContent = n;
+      if (n <= 0) {
+        clearInterval(iv);
+        box.classList.add('hidden');
+        btn.disabled = false;
+      }
+    }, 1000);
+  }
+}
+
+function showClue(q) {
+  document.getElementById('clueTitle').textContent = 'Correct! Great teamwork!';
+  const img = document.getElementById('clueImg');
+  if (q.clue && q.clue.startsWith('http')) {
+    img.innerHTML = `<img src="${q.clue}" alt="clue">`;
+  } else {
+    img.textContent = q.clue || '📍';
+  }
+  document.getElementById('clueText').textContent = q.clueText;
+  document.getElementById('codeInput').value = '';
+  document.getElementById('codeFeedback').textContent = '';
+  document.getElementById('codeFeedback').className = 'feedback';
+  document.getElementById('submitCodeBtn').onclick = () => checkCode(q);
+  showScreen('clue');
+}
+
+function checkCode(q) {
+  const val = document.getElementById('codeInput').value.trim();
+  const fb = document.getElementById('codeFeedback');
+  if (val.toUpperCase() === String(q.code).toUpperCase()) {
+    fb.textContent = 'Code accepted! Next question unlocked!';
+    fb.className = 'feedback ok';
+    const t = activeTeamObj();
+    t.index++;
+    saveState();
+    setTimeout(() => renderQuestion(), 800);
+  } else {
+    fb.textContent = 'Code incorrect. Check the code and try again.';
+    fb.className = 'feedback bad';
+  }
+}
+
+function showFinal() {
+  const t = activeTeamObj();
+  const route = state.config.routes.find(r=>r.id===t.routeId);
+  document.getElementById('finalDest').textContent = route.final;
+  t.completed = true;
+  saveState();
+  showScreen('final');
+}
+
+document.getElementById('foundDolphinBtn').addEventListener('click', () => {
+  const t = activeTeamObj();
+  if (!state.winner) state.winner = t.name;
+  saveState();
+  if (state.winner === t.name) {
+    document.getElementById('winnerName').textContent = t.name;
+    showScreen('victory');
+    launchConfetti();
+  } else {
+    showScreen('complete');
+  }
+});
+
+document.getElementById('homeBtn1').addEventListener('click', ()=>{ state.activeTeam=null; saveState(); showScreen('home'); });
+document.getElementById('homeBtn2').addEventListener('click', ()=>{ state.activeTeam=null; saveState(); showScreen('home'); });
+
+// Teacher panel
+document.getElementById('applyCodeBtn').addEventListener('click', ()=>{
+  const code = document.getElementById('tpGameCode').value.trim();
+  if (!code) return;
+  state = loadState(code);
+  saveState();
+  renderTeacher();
+  alert('Switched to game code: '+gameCode);
+});
+document.getElementById('resetGameHome').addEventListener('click', ()=>{
+  if (!confirm('Reset game? All team progress will be lost.')) return;
+  state = { teams:[], activeTeam:null, config: state.config, gameStarted:false, winner:null };
+  saveState();
+  showScreen('home');
+});
+document.getElementById('quizMasterToggle').addEventListener('click', ()=>{ document.getElementById('quizMasterPanel').classList.remove('hidden'); renderTeacher(); });
+document.getElementById('closeTeacher').addEventListener('click', ()=>{ document.getElementById('quizMasterPanel').classList.add('hidden'); });
+
+function renderTeacher() {
+  document.getElementById('tpGameCode').value = gameCode;
+  // teams
+  const tl = document.getElementById('teamList');
+  tl.innerHTML = state.teams.map(t=>`<div class="team-item">${t.name} — ${t.routeId} — Q${t.index+1}${t.completed?' (done)':''}</div>`).join('') || '<em>No teams yet</em>';
+  // questions
+  const ql = document.getElementById('qList');
+  ql.innerHTML = state.config.questions.map(q=>`
+    <div class="q-item">
+      <input class="tp" data-qid="${q.id}" data-field="text" value="${escapeHtml(q.text)}">
+      ${q.options.map((o,i)=>`<input class="tp" data-qid="${q.id}" data-field="opt${i}" value="${escapeHtml(o)}">`).join('')}
+      <label>Correct index (0-3): <input class="tp" style="width:60px" data-qid="${q.id}" data-field="correct" value="${q.correct}"></label>
+      <input class="tp" data-qid="${q.id}" data-field="clue" value="${escapeHtml(q.clue)}" placeholder="clue emoji/url">
+      <input class="tp" data-qid="${q.id}" data-field="clueText" value="${escapeHtml(q.clueText)}" placeholder="clue text">
+      <input class="tp" data-qid="${q.id}" data-field="code" value="${escapeHtml(q.code)}" placeholder="secret code">
+    </div>`).join('');
+  ql.querySelectorAll('input.tp').forEach(inp=>{
+    inp.addEventListener('change', (e)=>{
+      const qid = inp.dataset.qid; const field = inp.dataset.field;
+      const q = state.config.questions.find(x=>x.id===qid);
+      if (field==='text') q.text=inp.value;
+      else if (field.startsWith('opt')) q.options[parseInt(field.slice(3))]=inp.value;
+      else if (field==='correct') q.correct=parseInt(inp.value);
+      else q[field]=inp.value;
+      saveState();
+    });
+  });
+  // routes
+  const rl = document.getElementById('routeList');
+  rl.innerHTML = state.config.routes.map(r=>`
+    <div class="route-item">
+      Name: <input class="tp" data-rid="${r.id}" data-field="name" value="${escapeHtml(r.name)}">
+      ID: <input class="tp" style="width:60px" data-rid="${r.id}" data-field="id" value="${escapeHtml(r.id)}">
+      Question IDs (comma): <input class="tp" data-rid="${r.id}" data-field="qids" value="${r.questionIds.join(',')}">
+      Final destination: <input class="tp" data-rid="${r.id}" data-field="final" value="${escapeHtml(r.final)}">
+    </div>`).join('');
+  rl.querySelectorAll('input.tp').forEach(inp=>{
+    inp.addEventListener('change', ()=>{
+      const r = state.config.routes.find(x=>x.id===inp.dataset.rid);
+      if (inp.dataset.field==='qids') r.questionIds = inp.value.split(',').map(s=>s.trim()).filter(Boolean);
+      else if (inp.dataset.field==='name') r.name = inp.value;
+      else if (inp.dataset.field==='id') r.id = inp.value;
+      else if (inp.dataset.field==='final') r.final = inp.value;
+      saveState();
+    });
+  });
+}
+
+document.getElementById('addRouteBtn').addEventListener('click', ()=>{
+  const id = 'R' + (state.config.routes.length+1);
+  state.config.routes.push({ id, name: 'Route '+id, questionIds: [], final: 'the library' });
+  saveState(); renderTeacher();
+});
+
+document.getElementById('addQBtn').addEventListener('click', ()=>{
+  const id = 'q'+(state.config.questions.length+1);
+  state.config.questions.push({ id, text:'New question', options:['A','B','C','D'], correct:0, clue:'📍', clueText:'Somewhere', code:'CODE1' });
+  saveState(); renderTeacher();
+});
+
+document.getElementById('resetGameBtn').addEventListener('click', ()=>{
+  if (!confirm('Reset game? All team progress will be lost.')) return;
+  state = { teams:[], activeTeam:null, config: state.config, gameStarted:false, winner:null };
+  saveState();
+  renderTeacher();
+  showScreen('home');
+});
+
+function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function launchConfetti() {
+  const c = document.getElementById('confetti');
+  c.innerHTML = '';
+  for (let i=0;i<60;i++){
+    const d = document.createElement('div');
+    d.style.position='absolute';
+    d.style.left = Math.random()*100+'vw';
+    d.style.top = '-20px';
+    d.style.width='10px'; d.style.height='10px';
+    d.style.background = ['#ffd60a','#00b4d8','#ff6b6b','#90e0ef','#2a9d8f'][Math.floor(Math.random()*5)];
+    d.style.animation = `fall ${2+Math.random()*2}s linear forwards`;
+    c.appendChild(d);
+  }
+  const style = document.createElement('style');
+  style.textContent = '@keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }';
+  document.head.appendChild(style);
+}
+
+document.querySelectorAll('.backHome').forEach(b => b.addEventListener('click', () => {
+  state.activeTeam = null;
+  saveState();
+  showScreen('home');
+}));
+if (state.activeTeam) {
+  const t = activeTeamObj();
+  if (t && t.completed) showFinal(); else if (t) renderQuestion(); else showScreen('home');
+} else showScreen('home');
