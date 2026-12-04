@@ -33,6 +33,7 @@
       <button id="startBtn" class="btn primary">Start Game</button>
       <button id="quizMasterToggle" class="btn secondary small">Quiz Master Panel</button>
       <button id="resetGameHome" class="btn danger small">Reset Game</button>
+      <button id="loginBtn" class="btn secondary small">🔑 Login</button>
     </div>
   </section>
 
@@ -91,6 +92,17 @@
     </div>
   </section>
 
+  <div id="passwordOverlay" class="password-overlay hidden">
+    <div class="password-box">
+      <h3>🔒 Enter Password</h3>
+      <input id="passwordInput" type="password" placeholder="Password" autofocus>
+      <div class="password-actions">
+        <button id="passwordSubmit" class="btn primary small">Unlock</button>
+        <button id="passwordCancel" class="btn secondary small">Cancel</button>
+      </div>
+      <div id="passwordError" class="feedback bad"></div>
+    </div>
+  </div>
   <aside id="quizMasterPanel" class="teacher-panel hidden">
     <div class="tp-header">
       <h2>Quiz Master Setup Panel</h2>

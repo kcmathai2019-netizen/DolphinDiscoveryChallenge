@@ -67,3 +67,18 @@ input.tp { width: 100%; margin: 4px 0; padding: 6px; border: 1px solid #ccc; bor
 .team-chips { margin: 12px 0; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .chip { background: #0077b6; color: #fff; padding: 6px 12px; border-radius: 20px; font-size: .9rem; }
 .chip-x { background: none; border: none; color: #fff; cursor: pointer; font-weight: bold; }
+.password-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 100;
+  display: flex; align-items: center; justify-content: center;
+}
+.password-overlay.hidden { display: none; }
+.password-box {
+  background: #fff; border-radius: 16px; padding: 28px; text-align: center;
+  box-shadow: 0 8px 32px rgba(0,0,0,.3); min-width: 280px;
+}
+.password-box h3 { margin: 0 0 16px; color: #023047; }
+.password-box input {
+  width: 100%; padding: 12px; border-radius: 10px; border: 2px solid #00b4d8;
+  font-size: 1.1rem; margin-bottom: 12px;
+}
+.password-actions { display: flex; gap: 8px; justify-content: center; }
