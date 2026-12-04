@@ -34,6 +34,7 @@ let state = loadState('DOLPHIN');
 function showScreen(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById(id).classList.add('active');
+  if (id === 'home') { if (!adminUnlocked) renderGuest(); else renderChips(); }
 }
 
 function activeTeamObj() { return state.teams.find(t => t.name === state.activeTeam); }
@@ -62,10 +63,44 @@ function setAdmin(on) {
   adminUnlocked = on;
   const btn = document.getElementById('loginBtn');
   if (btn) btn.textContent = on ? '🚪 Logout' : '🔑 Login';
-  ['addTeamBtn', 'startBtn', 'quizMasterToggle', 'resetGameHome'].forEach(id => {
+  ['gameCodeInput', 'teamNameInput', 'teamChips', 'addTeamBtn', 'startBtn', 'quizMasterToggle', 'resetGameHome'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.classList.toggle('hidden', !on);
   });
+  const gp = document.getElementById('guestPanel');
+  if (gp) gp.classList.toggle('hidden', on);
+  if (!on) renderGuest(); else renderChips();
+}
+
+function gameActive() { return !!(state.gameStarted && state.teams.length); }
+
+function renderGuest() {
+  const status = document.getElementById('guestStatus');
+  const teamsEl = document.getElementById('guestTeams');
+  if (!status || !teamsEl) return;
+  if (state.teams.length === 0) {
+    status.innerHTML = '<strong>No game active</strong>';
+    teamsEl.innerHTML = '';
+    return;
+  }
+  const joined = state.activeTeam ? ` &nbsp;|&nbsp; Joined: <strong>${escapeHtml(state.activeTeam)}</strong>` : '';
+  if (!state.gameStarted) {
+    status.innerHTML = `⏳ <strong>Game not yet started</strong> &nbsp;|&nbsp; Code: <strong>${escapeHtml(gameCode)}</strong>${joined}`;
+  } else {
+    status.innerHTML = `✅ <strong>Game Active</strong> &nbsp;|&nbsp; Code: <strong>${escapeHtml(gameCode)}</strong>${joined}`;
+  }
+  teamsEl.innerHTML = state.teams.map(t => {
+    const sel = t.name === state.activeTeam ? ' selected' : '';
+    return `<button class="guest-team-btn${sel}" data-team="${escapeHtml(t.name)}">${escapeHtml(t.name)}</button>`;
+  }).join('');
+  teamsEl.querySelectorAll('.guest-team-btn').forEach(b => b.addEventListener('click', () => {
+    state.activeTeam = b.dataset.team;
+    saveState();
+    renderGuest();
+    if (!state.gameStarted) return;
+    const t = activeTeamObj();
+    if (t && t.completed) showFinal(); else renderQuestion();
+  }));
 }
 document.getElementById('loginBtn').addEventListener('click', () => {
   if (adminUnlocked) { setAdmin(false); return; }
@@ -87,45 +122,38 @@ document.getElementById('passwordInput').addEventListener('keydown', e => {
 });
 
 // Home
-let pendingTeams = [];
-
 const teamNameInput = document.getElementById('teamNameInput');
 document.getElementById('addTeamBtn').addEventListener('click', () => {
   requireAdmin(() => {
     const code = document.getElementById('gameCodeInput').value.trim();
-    if (code) { state = loadState(code); saveState(); }
+    if (code && code.toUpperCase() !== gameCode) { state = loadState(code); saveState(); }
     const name = teamNameInput.value.trim();
     if (!name) { alert('Enter a team name'); return; }
-    if (pendingTeams.includes(name)) { alert('Team already added'); return; }
-    pendingTeams.push(name);
+    if (state.teams.find(t => t.name === name)) { alert('Team already added'); return; }
+    state.teams.push({ name, routeId: assignRoute(), index: 0, completed: false });
     teamNameInput.value = '';
+    saveState();
     renderChips();
   });
 });
 function renderChips() {
-  document.getElementById('teamChips').innerHTML = pendingTeams.map((n, i) => `<span class="chip">${n} <button data-i="${i}" class="chip-x">x</button></span>`).join(' ');
-  document.querySelectorAll('.chip-x').forEach(b => b.addEventListener('click', () => { pendingTeams.splice(parseInt(b.dataset.i), 1); renderChips(); }));
+  document.getElementById('teamChips').innerHTML = state.teams.map((t, i) => `<span class="chip">${escapeHtml(t.name)} <button data-i="${i}" class="chip-x">x</button></span>`).join(' ');
+  document.querySelectorAll('.chip-x').forEach(b => b.addEventListener('click', () => {
+    state.teams.splice(parseInt(b.dataset.i), 1);
+    saveState();
+    renderChips();
+  }));
 }
 
 document.getElementById('startBtn').addEventListener('click', () => {
   requireAdmin(() => {
     const code = document.getElementById('gameCodeInput').value.trim();
-    if (code) { state = loadState(code); }
-    if (pendingTeams.length === 0) {
-      const name = teamNameInput.value.trim();
-      if (name) pendingTeams.push(name);
-    }
-    if (pendingTeams.length === 0) { alert('Add at least one team'); return; }
-    pendingTeams.forEach(name => {
-      if (!state.teams.find(t => t.name === name)) {
-        state.teams.push({ name, routeId: assignRoute(), index: 0, completed: false });
-      }
-    });
-    state.activeTeam = pendingTeams[0];
+    if (code && code.toUpperCase() !== gameCode) { state = loadState(code); }
+    if (state.teams.length === 0) { alert('Add at least one team'); return; }
     state.gameStarted = true;
-    pendingTeams = [];
-    renderChips();
+    if (!state.activeTeam) state.activeTeam = state.teams[0].name;
     saveState();
+    renderChips();
     renderQuestion();
   });
 });

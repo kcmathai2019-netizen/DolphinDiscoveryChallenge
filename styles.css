@@ -44,7 +44,7 @@ h1 { color: #fff; text-shadow: 2px 2px 4px rgba(0,0,0,.3); font-size: 2.4rem; }
 .feedback.ok { color: #2a9d8f; }
 .feedback.bad { color: #e63946; }
 .timer { font-size: 1.4rem; color: #e63946; font-weight: 700; margin-top: 8px; }
-.hidden { display: none; }
+.hidden { display: none !important; }
 .clue-img {
   width: 240px; height: 180px; margin: 16px auto; border-radius: 12px;
   background: #e0f7fa; display: flex; align-items: center; justify-content: center;
@@ -82,3 +82,15 @@ input.tp { width: 100%; margin: 4px 0; padding: 6px; border: 1px solid #ccc; bor
   font-size: 1.1rem; margin-bottom: 12px;
 }
 .password-actions { display: flex; gap: 8px; justify-content: center; }
+.guest-panel {
+  background: rgba(255,255,255,.92); border-radius: 16px; padding: 20px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.15); margin: 20px auto; max-width: 600px;
+}
+.guest-status { font-size: 1.1rem; color: #023047; margin-bottom: 12px; }
+.guest-teams { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.guest-team-btn {
+  background: #0077b6; color: #fff; border: none; padding: 12px 20px;
+  border-radius: 10px; font-size: 1rem; cursor: pointer; transition: transform .15s, background .15s;
+}
+.guest-team-btn:hover { background: #005f8a; transform: scale(1.05); }
+.guest-team-btn.selected { background: #2a9d8f; box-shadow: 0 0 0 3px #ffd60a; }
