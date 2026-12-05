@@ -48,12 +48,19 @@ function lsSave(code, data) {
 }
 function loadState(code) {
   gameCode = (code || gameCode || 'DOLPHIN').toUpperCase();
-  if (memCache[gameCode]) return memCache[gameCode];
+  if (memCache[gameCode]) { memCache[gameCode].activeTeam = loadActive(gameCode); return memCache[gameCode]; }
   let data = db ? null : lsLoad(gameCode);
-  if (data && data.gameCode) { memCache[gameCode] = data; return data; }
-  const fresh = { teams: [], activeTeam: null, config: defaultConfig(), gameStarted: false, winner: null, gameCode };
+  if (data && data.gameCode) { data.activeTeam = loadActive(gameCode); memCache[gameCode] = data; return data; }
+  const fresh = { teams: [], activeTeam: loadActive(gameCode), config: defaultConfig(), gameStarted: false, winner: null, gameCode };
   memCache[gameCode] = fresh;
   return fresh;
+}
+function activeKey(code) { return 'ddc_active_' + code; }
+function loadActive(code) { try { return localStorage.getItem(activeKey(code)); } catch (e) { return null; } }
+function storeActive(code, name) { try { if (name) localStorage.setItem(activeKey(code), name); else localStorage.removeItem(activeKey(code)); } catch (e) { } }
+function setActiveTeam(name) {
+  state.activeTeam = name || null;
+  storeActive(gameCode, state.activeTeam);
 }
 function saveState() {
   if (!state) return;
@@ -62,10 +69,24 @@ function saveState() {
   if (SERVER) { scheduleServerSave(); return; }
   if (db) dbPut(gameCode, state); else lsSave(gameCode, state);
 }
+function saveProgress() {
+  if (!state) return;
+  const t = activeTeamObj();
+  memCache[gameCode] = state;
+  if (SERVER) {
+    fetch(API + '?action=progress', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ gameCode, team: state.activeTeam, index: t ? t.index : 0, completed: t ? !!t.completed : false, winner: state.winner })
+    }).catch(() => { });
+    return;
+  }
+  if (db) dbPut(gameCode, state); else lsSave(gameCode, state);
+}
 function scheduleServerSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(state) }).catch(() => { });
+    fetch(API + '?action=save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(state) }).catch(() => { });
   }, 150);
 }
 async function fetchState(code) {
@@ -75,6 +96,8 @@ async function fetchState(code) {
     if (!data || typeof data !== 'object') throw new Error('bad');
     if (!data.config) data.config = defaultConfig();
     if (!data.gameCode) data.gameCode = code;
+    const active = loadActive(data.gameCode);
+    data.activeTeam = (active && data.teams.find(t => t.name === active)) ? active : null;
     memCache[data.gameCode] = data;
     gameCode = data.gameCode;
     return data;
@@ -82,14 +105,20 @@ async function fetchState(code) {
     return { teams: [], activeTeam: null, config: defaultConfig(), gameStarted: false, winner: null, gameCode: code };
   }
 }
+function stateSignature(s) {
+  return JSON.stringify({ t: s.teams.map(x => [x.name, x.routeId, x.index, x.completed]), g: s.gameStarted, w: s.winner, c: s.config });
+}
 function startPolling() {
   if (pollTimer) clearInterval(pollTimer);
   pollTimer = setInterval(async () => {
     if (!SERVER || !state) return;
     const localActive = state.activeTeam;
+    const prevSig = stateSignature(state);
     const latest = await fetchState(gameCode);
     if (localActive && latest.teams.find(t => t.name === localActive)) latest.activeTeam = localActive;
+    const changed = stateSignature(latest) !== prevSig;
     state = latest;
+    if (!changed) return;
     const scr = document.querySelector('.screen.active');
     if (scr && scr.id === 'home') {
       if (!adminUnlocked) renderGuest(); else { renderChips(); renderAdminStatus(); }
@@ -162,10 +191,10 @@ function gameActive() { return !!(state.gameStarted && state.teams.length); }
 
 function statusHtml() {
   if (state.teams.length === 0) return '<strong>No game active</strong>';
-  const started = state.gameStarted
-    ? '✅ <strong>Game Active</strong>'
-    : '✅ <strong>Game Active</strong> &nbsp;|&nbsp; ⏳ <strong>Not started yet</strong>';
-  return `${started} &nbsp;|&nbsp; Code: <strong>${escapeHtml(gameCode)}</strong>`;
+  if (state.gameStarted) {
+    return `🏁 <strong>Game Started</strong> &nbsp;|&nbsp; Code: <strong>${escapeHtml(gameCode)}</strong>`;
+  }
+  return `✅ <strong>Game Active</strong> &nbsp;|&nbsp; ⏳ <strong>Not started yet</strong> &nbsp;|&nbsp; Code: <strong>${escapeHtml(gameCode)}</strong>`;
 }
 
 function renderAdminStatus() {
@@ -189,8 +218,7 @@ function renderGuest() {
     return `<button class="guest-team-btn${sel}" data-team="${escapeHtml(t.name)}">${escapeHtml(t.name)}</button>`;
   }).join('');
   teamsEl.querySelectorAll('.guest-team-btn').forEach(b => b.addEventListener('click', () => {
-    state.activeTeam = b.dataset.team;
-    saveState();
+    setActiveTeam(b.dataset.team);
     renderGuest();
     if (!state.gameStarted) return;
     const t = activeTeamObj();
@@ -251,10 +279,10 @@ document.getElementById('startBtn').addEventListener('click', () => {
     await switchCode(document.getElementById('gameCodeInput').value);
     if (state.teams.length === 0) { alert('Add at least one team'); return; }
     state.gameStarted = true;
-    if (!state.activeTeam) state.activeTeam = state.teams[0].name;
+    if (!state.activeTeam) setActiveTeam(state.teams[0].name);
     saveState();
     renderChips();
-    renderQuestion();
+    showScreen('home');
   });
 });
 
@@ -341,7 +369,7 @@ function checkCode(q) {
     fb.className = 'feedback ok';
     const t = activeTeamObj();
     t.index++;
-    saveState();
+    saveProgress();
     setTimeout(() => renderQuestion(), 800);
   } else {
     fb.textContent = 'Code incorrect. Check the code and try again.';
@@ -354,14 +382,14 @@ function showFinal() {
   const route = state.config.routes.find(r => r.id === t.routeId);
   document.getElementById('finalDest').textContent = route.final;
   t.completed = true;
-  saveState();
+  saveProgress();
   showScreen('final');
 }
 
 document.getElementById('foundDolphinBtn').addEventListener('click', () => {
   const t = activeTeamObj();
   if (!state.winner) state.winner = t.name;
-  saveState();
+  saveProgress();
   if (state.winner === t.name) {
     document.getElementById('winnerName').textContent = t.name;
     showScreen('victory');
@@ -371,15 +399,15 @@ document.getElementById('foundDolphinBtn').addEventListener('click', () => {
   }
 });
 
-document.getElementById('homeBtn1').addEventListener('click', () => { state.activeTeam = null; saveState(); showScreen('home'); });
-document.getElementById('homeBtn2').addEventListener('click', () => { state.activeTeam = null; saveState(); showScreen('home'); });
+document.getElementById('homeBtn1').addEventListener('click', () => { setActiveTeam(null); showScreen('home'); });
+document.getElementById('homeBtn2').addEventListener('click', () => { setActiveTeam(null); showScreen('home'); });
 
 // Teacher panel
-document.getElementById('applyCodeBtn').addEventListener('click', () => {
+document.getElementById('applyCodeBtn').addEventListener('click', async () => {
   const code = document.getElementById('tpGameCode').value.trim();
   if (!code) return;
-  state = loadState(code);
-  saveState();
+  await switchCode(code);
+  setActiveTeam(loadActive(gameCode));
   renderTeacher();
   alert('Switched to game code: ' + gameCode);
 });
@@ -387,6 +415,7 @@ document.getElementById('resetGameHome').addEventListener('click', () => {
   requireAdmin(() => {
     if (!confirm('Reset game? All team progress will be lost.')) return;
     state = { teams: [], activeTeam: null, config: state.config, gameStarted: false, winner: null };
+    storeActive(gameCode, null);
     saveState();
     showScreen('home');
   });
@@ -457,6 +486,7 @@ document.getElementById('addQBtn').addEventListener('click', () => {
 document.getElementById('resetGameBtn').addEventListener('click', () => {
   if (!confirm('Reset game? All team progress will be lost.')) return;
   state = { teams: [], activeTeam: null, config: state.config, gameStarted: false, winner: null };
+  storeActive(gameCode, null);
   saveState();
   renderTeacher();
   showScreen('home');
@@ -483,8 +513,7 @@ function launchConfetti() {
 }
 
 document.querySelectorAll('.backHome').forEach(b => b.addEventListener('click', () => {
-  state.activeTeam = null;
-  saveState();
+  setActiveTeam(null);
   showScreen('home');
 }));
 
