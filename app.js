@@ -2,6 +2,10 @@ let gameCode = 'DOLPHIN';
 const ADMIN_PASSWORD = 'Eve';
 let adminUnlocked = false;
 let pendingAction = null;
+const SERVER = location.protocol.startsWith('http');
+const API = 'api.php';
+let saveTimer = null;
+let pollTimer = null;
 
 const DB_NAME = 'dolphin_challenge';
 const STORE = 'games';
@@ -55,7 +59,42 @@ function saveState() {
   if (!state) return;
   state.gameCode = gameCode;
   memCache[gameCode] = state;
+  if (SERVER) { scheduleServerSave(); return; }
   if (db) dbPut(gameCode, state); else lsSave(gameCode, state);
+}
+function scheduleServerSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(state) }).catch(() => { });
+  }, 150);
+}
+async function fetchState(code) {
+  try {
+    const r = await fetch(API + '?code=' + encodeURIComponent(code));
+    const data = await r.json();
+    if (!data || typeof data !== 'object') throw new Error('bad');
+    if (!data.config) data.config = defaultConfig();
+    if (!data.gameCode) data.gameCode = code;
+    memCache[data.gameCode] = data;
+    gameCode = data.gameCode;
+    return data;
+  } catch (e) {
+    return { teams: [], activeTeam: null, config: defaultConfig(), gameStarted: false, winner: null, gameCode: code };
+  }
+}
+function startPolling() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(async () => {
+    if (!SERVER || !state) return;
+    const localActive = state.activeTeam;
+    const latest = await fetchState(gameCode);
+    if (localActive && latest.teams.find(t => t.name === localActive)) latest.activeTeam = localActive;
+    state = latest;
+    const scr = document.querySelector('.screen.active');
+    if (scr && scr.id === 'home') {
+      if (!adminUnlocked) renderGuest(); else { renderChips(); renderAdminStatus(); }
+    }
+  }, 3000);
 }
 const defaultConfig = () => ({
   questions: [
@@ -84,6 +123,7 @@ function showScreen(id) {
 function activeTeamObj() { return state.teams.find(t => t.name === state.activeTeam); }
 
 function assignRoute() {
+  if (!state.config.routes || state.config.routes.length === 0) return 'A';
   const counts = state.config.routes.map(r => ({ r, n: state.teams.filter(t => t.routeId === r.id).length }));
   counts.sort((a, b) => a.n - b.n);
   return counts[0].r.id;
@@ -177,11 +217,16 @@ document.getElementById('passwordInput').addEventListener('keydown', e => {
 });
 
 // Home
+async function switchCode(code) {
+  const c = (code || '').trim();
+  if (!c || c.toUpperCase() === gameCode) return;
+  state = SERVER ? await fetchState(c) : loadState(c);
+  if (!SERVER) saveState();
+}
 const teamNameInput = document.getElementById('teamNameInput');
 document.getElementById('addTeamBtn').addEventListener('click', () => {
-  requireAdmin(() => {
-    const code = document.getElementById('gameCodeInput').value.trim();
-    if (code && code.toUpperCase() !== gameCode) { state = loadState(code); saveState(); }
+  requireAdmin(async () => {
+    await switchCode(document.getElementById('gameCodeInput').value);
     const name = teamNameInput.value.trim();
     if (!name) { alert('Enter a team name'); return; }
     if (state.teams.find(t => t.name === name)) { alert('Team already added'); return; }
@@ -202,9 +247,8 @@ function renderChips() {
 }
 
 document.getElementById('startBtn').addEventListener('click', () => {
-  requireAdmin(() => {
-    const code = document.getElementById('gameCodeInput').value.trim();
-    if (code && code.toUpperCase() !== gameCode) { state = loadState(code); }
+  requireAdmin(async () => {
+    await switchCode(document.getElementById('gameCodeInput').value);
     if (state.teams.length === 0) { alert('Add at least one team'); return; }
     state.gameStarted = true;
     if (!state.activeTeam) state.activeTeam = state.teams[0].name;
@@ -445,15 +489,20 @@ document.querySelectorAll('.backHome').forEach(b => b.addEventListener('click', 
 }));
 
 (async function init() {
-  await openDB();
-  const all = await dbGetAll();
-  if (all.length === 0) {
-    const legacy = lsLoad('DOLPHIN');
-    if (legacy && legacy.gameCode) { memCache[legacy.gameCode] = legacy; dbPut(legacy.gameCode, legacy); }
+  if (SERVER) {
+    state = await fetchState('DOLPHIN');
+    startPolling();
   } else {
-    all.forEach(s => { if (s && s.gameCode) memCache[s.gameCode] = s; });
+    await openDB();
+    const all = await dbGetAll();
+    if (all.length === 0) {
+      const legacy = lsLoad('DOLPHIN');
+      if (legacy && legacy.gameCode) { memCache[legacy.gameCode] = legacy; dbPut(legacy.gameCode, legacy); }
+    } else {
+      all.forEach(s => { if (s && s.gameCode) memCache[s.gameCode] = s; });
+    }
+    state = loadState('DOLPHIN');
   }
-  state = loadState('DOLPHIN');
   if (state.activeTeam && state.gameStarted) {
     const t = activeTeamObj();
     if (t && t.completed) showFinal(); else if (t) renderQuestion(); else showScreen('home');
